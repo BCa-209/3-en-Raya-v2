@@ -14,19 +14,19 @@ class EscenaTresEnRaya(Escena):
     def __init__(self, tam_tablero=3):
         self.e = 28
         self.tam_tablero = tam_tablero
+        self.modo_infinito = False  # Estado por defecto de la regla infinita
         self._inicializar_escena()
 
     def _inicializar_escena(self):
         e = self.e
         n = self.tam_tablero
-        k = 3 if n == 3 else 4
         self.tablero = Tablero(30, 60, e, n)
         self.tablero.setColor(NEON_CYAN)
         self.cursor = Cursor(n//2, n//2)
-        self.juego = TresEnRaya(n, k)
-        self.fichas_graficas = {}   # (fila, col) → instancia X u O
+        self.juego = TresEnRaya(n, infinito=self.modo_infinito)
+        self.fichas_graficas = {}   # Mapeo posicional (fila, col) -> Instancia gráfica
         
-        # Indicadores de turno
+        # Indicadores laterales de turno
         self.xTurno = X(420, 70, e)
         self.xTurno.setColor(NEON_ROSA)
         self.xTurno.escala_anim = 1.0
@@ -38,7 +38,6 @@ class EscenaTresEnRaya(Escena):
         self.oTurno.apareciendo = False
         self.inc_turno = 0.5
         
-        # Parpadeo e interfaces
         self.parpadeo_timer = 0
         self.parpadeo_estado = True
         self.fuente_grande = pygame.font.SysFont("consolas", 32, bold=True)
@@ -71,6 +70,7 @@ class EscenaTresEnRaya(Escena):
                 x = self.tablero.x + col * 3 * self.e
                 y = self.tablero.y + fila * 3 * self.e
                 turno_jugado = self.juego.getMatriz()[fila][col]
+                
                 if turno_jugado == TresEnRaya.FICHA_X:
                     f = X(x, y, self.e)
                     f.setColor(NEON_ROSA)
@@ -81,10 +81,18 @@ class EscenaTresEnRaya(Escena):
                 f.apareciendo = True
                 self.fichas_graficas[(fila, col)] = f
 
-                if self.juego.getGanador() != TresEnRaya.VACIO:
-                    SND_VICTORIA.play()
-                elif self.juego.hayEmpate():
-                    SND_EMPATE.play()
+                # Sincronización de modo infinito (Remueve del render las fichas eliminadas)
+                matriz_logica = self.juego.getMatriz()
+                eliminadas = [pos for pos in self.fichas_graficas if matriz_logica[pos[0]][pos[1]] == TresEnRaya.VACIO]
+                for pos in eliminadas:
+                    self.fichas_graficas.pop(pos)
+
+                if self.juego.getGanador() != TresEnRaya.VACIO or self.juego.hayEmpate():
+                    if self.juego.getGanador() != TresEnRaya.VACIO:
+                        SND_VICTORIA.play()
+                    elif self.juego.hayEmpate():
+                        SND_EMPATE.play()
+                    self.juego.registrar_resultado()
             else:
                 SND_ERROR.play()
 
@@ -97,14 +105,19 @@ class EscenaTresEnRaya(Escena):
 
         elif evento.key == pygame.K_TAB:
             est = self.juego.getEstadisticas()
-            nuevo_tam = 4 if self.tam_tablero == 3 else 3
-            self.tam_tablero = nuevo_tam
+            self.tam_tablero = 4 if self.tam_tablero == 3 else 3
             self._inicializar_escena()
-            # Restaurar estadísticas históricas
+            self.juego.partidas_jugadas = est["partidas"]
             self.juego.victorias_x = est["victorias_x"]
             self.juego.victorias_o = est["victorias_o"]
             self.juego.empates     = est["empates"]
-            self.juego.partidas    = est["partidas"]
+
+        elif evento.key == pygame.K_i:
+            self.modo_infinito = not self.modo_infinito
+            self.fichas_graficas = {}
+            self.juego.reiniciar_juego_completo(nuevo_infinito=self.modo_infinito)
+            self.parpadeo_timer = 0
+            self.parpadeo_estado = True
 
     def update(self):
         self.cursor.update()
@@ -139,6 +152,29 @@ class EscenaTresEnRaya(Escena):
     def render(self, pantalla):
         n   = self.tam_tablero
         e   = self.e
+        
+        # ------------------------------------------------------------------
+        # NUEVO: TÍTULO Y SUBTÍTULO CENTRADOS EN LA PARTE SUPERIOR
+        # ------------------------------------------------------------------
+        # Renderizado del Título Principal
+        s_titulo = self.fuente_grande.render("Tres en Raya Pro+", True, NEON_AMAR)
+        rect_titulo = s_titulo.get_rect(center=(250, 18))  # X=250 (Mitad de la pantalla), Y=18
+        pantalla.blit(s_titulo, rect_titulo)
+        
+        # Renderizado del Subtítulo Dinámico
+        if self.modo_infinito:
+            txt_modo = "Modo Infinito"
+            col_modo = NEON_VERDE
+        else:
+            txt_modo = f"Modo {n}x{n}"
+            col_modo = BLANCO
+            
+        s_sub = self.fuente_small.render(txt_modo, True, col_modo)
+        rect_sub = s_sub.get_rect(center=(250, 42))  # Ajustado verticalmente justo debajo del título
+        pantalla.blit(s_sub, rect_sub)
+        # ------------------------------------------------------------------
+        
+        # Renderizado del Tablero y el Cursor
         self.tablero.render(pantalla)
         
         cx = self.tablero.x + self.cursor.getColumna() * 3 * e
@@ -146,6 +182,7 @@ class EscenaTresEnRaya(Escena):
         color_cursor = NEON_ROSA if self.juego.getTurno() == TresEnRaya.FICHA_X else NEON_CYAN
         self.cursor.render(pantalla, cx, cy, e, color_cursor)
         
+        # Renderizado de fichas y efectos de parpadeo
         linea_gan = self.juego.getLineaGanadora()
         for (fila, col), ficha in self.fichas_graficas.items():
             en_linea = (fila, col) in linea_gan
@@ -156,11 +193,9 @@ class EscenaTresEnRaya(Escena):
                     ficha.setColor(NEON_VERDE)
             ficha.render(pantalla)
             
-        ganador = self.juego.getGanador()
-        empate  = self.juego.hayEmpate()
         self._render_ui(pantalla)
-        if ganador != TresEnRaya.VACIO or empate:
-            self._render_fin(pantalla, ganador, empate)
+        if self.juego.getGanador() != TresEnRaya.VACIO or self.juego.hayEmpate():
+            self._render_fin(pantalla, self.juego.getGanador(), self.juego.hayEmpate())
  
     def _render_ui(self, pantalla):
         e   = self.e
@@ -200,12 +235,19 @@ class EscenaTresEnRaya(Escena):
         s_tam = self.fuente_small.render(f"Tablero: {n}×{n}", True, GRIS_MED)
         pantalla.blit(s_tam, (ox, oy2))
         
+        oy2 += 18
+        txt_modo = "Modo: Infinito" if self.modo_infinito else "Modo: Clásico"
+        col_modo = NEON_VERDE if self.modo_infinito else GRIS_MED
+        s_modo = self.fuente_small.render(txt_modo, True, col_modo)
+        pantalla.blit(s_modo, (ox, oy2))
+        
         oy2 += 24
         controles = [
             ("↑↓←→  Mover",  GRIS_MED),
             ("ENTER Jugar",   GRIS_MED),
             ("R     Reiniciar", GRIS_MED),
             ("TAB   3×3 / 4×4", GRIS_MED),
+            ("I     Modo Inf.", GRIS_MED),
         ]
         for txt, col in controles:
             pantalla.blit(self.fuente_small.render(txt, True, col), (ox, oy2))
