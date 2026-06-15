@@ -100,7 +100,7 @@ class TresEnRaya:
             for j in range(2, n):
                 if m[i][j] != self.VACIO and m[i][j] == m[i+1][j-1] == m[i+2][j-2]:
                     self.ganador = m[i][j]
-                    self.linea_ganadora = [(i, j), (i+1, j-1), (i+2, j-2)]
+                    self.linea_ganadora = [(i, j), (i+1, j-1), (i+2, j-2)]  
                     return
 
     def hayEmpate(self):

@@ -1,13 +1,15 @@
 import pygame
-import math
+import sys
 from core.escena_base import Escena
 from game.entities.tablero import Tablero
 from game.entities.cursor import Cursor
 from game.entities.fichas import X, O
 from game.logic.tres_en_raya import TresEnRaya
+from assets.audio import SND_CURSOR, SND_FICHA, SND_VICTORIA, SND_EMPATE, SND_ERROR
 from config import (
     NEON_ROSA, NEON_CYAN, NEON_AMAR, NEON_VERDE, NEON_NARAN, BLANCO, GRIS_MED,
-    SND_CURSOR, SND_FICHA, SND_VICTORIA, SND_EMPATE, SND_ERROR
+    TECLA_ARRIBA, TECLA_ABAJO, TECLA_IZQUIERDA, TECLA_DERECHA,
+    TECLA_SELECCION_1, TECLA_SELECCION_2, TECLA_REINICIAR, TECLA_SALIR, TECLA_INFINITO, TECLA_CAMBIAR_MODO
 )
 
 class EscenaTresEnRaya(Escena):
@@ -49,19 +51,19 @@ class EscenaTresEnRaya(Escena):
             return
         n = self.tam_tablero - 1
  
-        if evento.key == pygame.K_UP:
+        if evento.key == TECLA_ARRIBA:
             self.cursor.moverArriba()
             SND_CURSOR.play() 
-        elif evento.key == pygame.K_DOWN:
+        elif evento.key == TECLA_ABAJO:
             self.cursor.moverAbajo(n)
             SND_CURSOR.play()
-        elif evento.key == pygame.K_LEFT:
+        elif evento.key == TECLA_IZQUIERDA:
             self.cursor.moverIzquierda()
             SND_CURSOR.play()
-        elif evento.key == pygame.K_RIGHT:
+        elif evento.key == TECLA_DERECHA:
             self.cursor.moverDerecha(n)
             SND_CURSOR.play()
-        elif evento.key == pygame.K_RETURN:
+        elif evento.key == TECLA_SELECCION_1 or evento.key == TECLA_SELECCION_2:
             fila = self.cursor.getFila()
             col  = self.cursor.getColumna()
             ok   = self.juego.jugar(fila, col)
@@ -96,29 +98,34 @@ class EscenaTresEnRaya(Escena):
             else:
                 SND_ERROR.play()
 
-        elif evento.key == pygame.K_r:
+        elif evento.key == TECLA_REINICIAR:
             self.juego.reiniciar()
             self.fichas_graficas = {}
             self.cursor = Cursor(self.tam_tablero//2, self.tam_tablero//2)
             self.parpadeo_timer = 0
             self.parpadeo_estado = True
 
-        elif evento.key == pygame.K_TAB:
+        elif evento.key == TECLA_CAMBIAR_MODO:
             est = self.juego.getEstadisticas()
-            self.tam_tablero = 4 if self.tam_tablero == 3 else 3
+
+            tamaños = [3, 4, 5, 6]
+            indice = tamaños.index(self.tam_tablero)
+            self.tam_tablero = tamaños[(indice + 1) % len(tamaños)]
+
             self._inicializar_escena()
+
             self.juego.partidas_jugadas = est["partidas"]
             self.juego.victorias_x = est["victorias_x"]
             self.juego.victorias_o = est["victorias_o"]
-            self.juego.empates     = est["empates"]
+            self.juego.empates = est["empates"]
 
-        elif evento.key == pygame.K_i:
+        elif evento.key == TECLA_INFINITO:
             self.modo_infinito = not self.modo_infinito
             self.fichas_graficas = {}
             self.juego.reiniciar_juego_completo(nuevo_infinito=self.modo_infinito)
             self.parpadeo_timer = 0
             self.parpadeo_estado = True
-
+        
     def update(self):
         self.cursor.update()
         for ficha in self.fichas_graficas.values():
@@ -153,10 +160,6 @@ class EscenaTresEnRaya(Escena):
         n   = self.tam_tablero
         e   = self.e
         
-        # ------------------------------------------------------------------
-        # NUEVO: TÍTULO Y SUBTÍTULO CENTRADOS EN LA PARTE SUPERIOR
-        # ------------------------------------------------------------------
-        # Renderizado del Título Principal
         s_titulo = self.fuente_grande.render("Tres en Raya Pro+", True, NEON_AMAR)
         rect_titulo = s_titulo.get_rect(center=(250, 18))  # X=250 (Mitad de la pantalla), Y=18
         pantalla.blit(s_titulo, rect_titulo)
@@ -243,11 +246,11 @@ class EscenaTresEnRaya(Escena):
         
         oy2 += 24
         controles = [
-            ("↑↓←→  Mover",  GRIS_MED),
-            ("ENTER Jugar",   GRIS_MED),
-            ("R     Reiniciar", GRIS_MED),
-            ("TAB   3×3 / 4×4", GRIS_MED),
-            ("I     Modo Inf.", GRIS_MED),
+            ("↑↓←→          Mover",  GRIS_MED),
+            ("ENTER/SPACE   Jugar",   GRIS_MED),
+            ("R             Reiniciar", GRIS_MED),
+            ("TAB           3×3 / 4×4 / 5×5", GRIS_MED),
+            ("I             Modo Inf.", GRIS_MED),
         ]
         for txt, col in controles:
             pantalla.blit(self.fuente_small.render(txt, True, col), (ox, oy2))
